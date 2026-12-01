@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Add albums reviewed by The Needle Drop to a Qobuz playlist.
+"""Add a track from each album The Needle Drop reviews to a Qobuz playlist.
 
 Reads the channel's YouTube feed from Miniflux, picks out album, EP and
 mixtape reviews by their title ("Artist - Album ALBUM REVIEW"), finds each
-album on Qobuz with qobuz-cli and appends its tracks to a playlist, so the
-music can be heard before the review is watched. The video stays unread in
-Miniflux.
+album on Qobuz with qobuz-cli and appends its first track to a playlist, so
+the music can be sampled before the review is watched. The video stays
+unread in Miniflux.
+
+Tracks leave the playlist a week after they were added (Qobuz records when
+each entry was added; `qobuz --json playlist` reports it as added_at), so
+the playlist holds the last week of reviews. Every run prunes.
 
 Each feed entry is handled once (state in ~/.local/state/needledrop-to-qobuz);
 albums not found on Qobuz are listed in misses.tsv there. `qobuz append`
 skips tracks the playlist already holds, so re-running is harmless.
 
 Usage:
-  needledrop-to-qobuz               process new reviews
-  needledrop-to-qobuz --dry-run     show what would be added; change nothing
+  needledrop-to-qobuz               process new reviews, then prune
+  needledrop-to-qobuz --dry-run     show what would be added and removed;
+                                    change nothing
   needledrop-to-qobuz --title T     test one video title (implies --dry-run
                                     unless --apply is given)
 
@@ -23,6 +28,7 @@ Environment (all optional):
   NEEDLEDROP_FEED_ID    Miniflux feed id; default: the feed whose title
                         matches "needle drop"
   NEEDLEDROP_PLAYLIST   default "Needle Drop"
+  NEEDLEDROP_KEEP_DAYS  days a track stays on the playlist; default 7
 """
 
 import argparse
@@ -31,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 import urllib.request
 from pathlib import Path
@@ -96,9 +103,47 @@ def find_album(artist: str, album: str) -> dict | None:
     return None
 
 
-def add_album(album_id: str, playlist: str) -> str:
-    tracks = qobuz("album", album_id)
-    return qobuz("append", playlist, "-", stdin=tracks).strip()
+def first_track(album_id: str) -> dict | None:
+    """The album's opening track (disc 1, track 1), or None if it has none."""
+    out = qobuz("--json", "album", album_id)
+    tracks = [json.loads(line) for line in out.splitlines() if line.strip()]
+    if not tracks:
+        return None
+    return min(tracks, key=lambda t: (t.get("disc") or 1, t.get("number") or 0))
+
+
+def own_playlist_id(name: str) -> int | None:
+    """The id of the user's own playlist with this name, if any."""
+    me = json.loads(qobuz("--json", "whoami"))["id"]
+    for line in qobuz("--json", "playlists").splitlines():
+        p = json.loads(line)
+        if p.get("name") == name and p.get("owner_id") == me:
+            return p["id"]
+    return None
+
+
+def prune(playlist: str, keep_days: float, apply: bool) -> None:
+    """Removes tracks added to the playlist more than keep_days ago."""
+    pid = own_playlist_id(playlist)
+    if pid is None:
+        return
+    cutoff = time.time() - keep_days * 86400
+    out = qobuz("--json", "playlist", str(pid))
+    old = [
+        t
+        for t in (json.loads(line) for line in out.splitlines() if line.strip())
+        if t.get("added_at") is not None and t["added_at"] < cutoff
+    ]
+    if not old:
+        return
+    ids = "".join(f"{i}\n" for i in dict.fromkeys(t["id"] for t in old))
+    if apply:
+        result = qobuz("remove", playlist, "-", stdin=ids).strip()
+        print(f"removed {len(old)} track(s) older than {keep_days:g} days → {result}")
+    else:
+        print(f"would remove {len(old)} track(s) older than {keep_days:g} days:")
+        for t in old:
+            print(f"  {t.get('artist')} — {t.get('title')} ({t['id']})")
 
 
 # ---- Miniflux --------------------------------------------------------------
@@ -171,8 +216,8 @@ def record_miss(title: str, url: str) -> None:
 
 
 def handle(title: str, playlist: str, apply: bool) -> bool | None:
-    """Adds the reviewed album. True: added (or would be); False: not on
-    Qobuz; None: not an album review."""
+    """Adds the reviewed album's first track. True: added (or would be);
+    False: not on Qobuz; None: not an album review."""
     parsed = parse_title(title)
     if not parsed:
         return None
@@ -181,9 +226,17 @@ def handle(title: str, playlist: str, apply: bool) -> bool | None:
     if not found:
         print(f"not on Qobuz: {artist} — {album}")
         return False
-    label = f"{found['artist']} — {found['title']} ({found['id']})"
+    track = first_track(found["id"])
+    if not track:
+        print(f"no tracks on Qobuz: {artist} — {album} ({found['id']})")
+        return False
+    label = (
+        f"{found['artist']} — {track['title']} "
+        f"(from {found['title']}; track {track['id']})"
+    )
     if apply:
-        print(f"added {label} → {add_album(found['id'], playlist)}")
+        result = qobuz("append", playlist, str(track["id"])).strip()
+        print(f"added {label} → {result}")
     else:
         print(f"would add {label} to {playlist!r}")
     return True
@@ -196,6 +249,7 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true", help="with --title: really add it")
     args = ap.parse_args()
     playlist = os.environ.get("NEEDLEDROP_PLAYLIST", "Needle Drop")
+    keep_days = float(os.environ.get("NEEDLEDROP_KEEP_DAYS", "7"))
 
     try:
         if args.title:
@@ -215,6 +269,11 @@ def main() -> int:
                 record_miss(e["title"], e.get("url", ""))
             seen.add(e["id"])
             save_seen(seen)  # after each, so a failure later never repeats work
+        try:
+            prune(playlist, keep_days, not args.dry_run)
+        except RuntimeError as e:
+            # Adding matters more; an old qobuz-cli without `remove` lands here.
+            print(f"needledrop-to-qobuz: pruning failed: {e}", file=sys.stderr)
         return 0
     except QobuzAuth as e:
         print(f"needledrop-to-qobuz: {e}", file=sys.stderr)

@@ -6,7 +6,7 @@
 # Named install-user-* so it runs after install-rust (rustup).
 set -euo pipefail
 
-rev=94a1121acf8a819bd9d2a522fa674fc328bdcf90
+rev=b42eea2c8a3272df75725ac5136f802d5a699c9e
 
 # shellcheck source=/dev/null
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"

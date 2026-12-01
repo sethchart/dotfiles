@@ -32,7 +32,9 @@ The user's own Rust client, installed at `~/.cargo/bin/qobuz` (source: `~/worksp
 
 ## Changing the account (only these commands do this)
 
-- `qobuz append "<exact playlist name>" <track_id>...`: adds the tracks to that playlist, **creating it if it doesn't exist**, and skips tracks it already holds, so it's safe to re-run. Prints `playlist_id  name  owner  count`. Track order follows the argument order. Nothing can remove or reorder tracks; if a change needs that, tell the user to do it in the app.
+- `qobuz append "<exact playlist name>" <track_id>...`: adds the tracks to that playlist, **creating it if it doesn't exist**, and skips tracks it already holds, so it's safe to re-run. Prints `playlist_id  name  owner  count`. Track order follows the argument order.
+- `qobuz remove "<exact playlist name>" <track_id>...|-`: removes every entry of those tracks from the user's own playlist with that name. It never creates a playlist (exit 1 if there's none), ignores tracks that aren't there, and prints the playlist like `append`. Nothing can reorder tracks; if a change needs that, tell the user to do it in the app.
+- `qobuz --json playlist <id>` gives each entry's `added_at` (Unix seconds), e.g. to remove tracks added more than a week ago.
 - `qobuz queue <track_id>...`: **replaces** the private "qobuz-cli queue" playlist.
 - `qobuz favorites add|remove [-t album|track|artist] <id>...|-`: adds or removes favorites. The type defaults to album and goes **after** `add`/`remove`. It's idempotent and prints nothing, so confirm with `qobuz favorites -t <kind>`. Track and artist IDs are numbers; album IDs are alphanumeric.
 
