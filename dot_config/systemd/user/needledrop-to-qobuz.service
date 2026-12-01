@@ -1,5 +1,5 @@
 [Unit]
-Description=Add a track from each album The Needle Drop reviews to the Qobuz "Needle Drop" playlist; drop week-old tracks
+Description=Add a track from each album The Needle Drop reviews to the Qobuz "Needle Drop Album Reviews" playlist; drop week-old tracks
 After=miniflux.service
 
 [Service]

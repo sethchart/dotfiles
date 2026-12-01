@@ -27,7 +27,7 @@ Environment (all optional):
   MINIFLUX_TOKEN_FILE   default ~/.config/miniflux/api-token (Settings › API Keys)
   NEEDLEDROP_FEED_ID    Miniflux feed id; default: the feed whose title
                         matches "needle drop"
-  NEEDLEDROP_PLAYLIST   default "Needle Drop"
+  NEEDLEDROP_PLAYLIST   default "Needle Drop Album Reviews"
   NEEDLEDROP_KEEP_DAYS  days a track stays on the playlist; default 7
 """
 
@@ -248,7 +248,7 @@ def main() -> int:
     ap.add_argument("--title", help="handle this one video title instead")
     ap.add_argument("--apply", action="store_true", help="with --title: really add it")
     args = ap.parse_args()
-    playlist = os.environ.get("NEEDLEDROP_PLAYLIST", "Needle Drop")
+    playlist = os.environ.get("NEEDLEDROP_PLAYLIST", "Needle Drop Album Reviews")
     keep_days = float(os.environ.get("NEEDLEDROP_KEEP_DAYS", "7"))
 
     try:
