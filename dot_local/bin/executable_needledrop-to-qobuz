@@ -8,11 +8,11 @@ the music can be sampled before the review is watched. The video stays
 unread in Miniflux.
 
 Tracks leave the playlist a week after they were added (Qobuz records when
-each entry was added; `qobuz --json playlist` reports it as added_at), so
+each entry was added; `qobuz --json playlist show` reports it as added_at), so
 the playlist holds the last week of reviews. Every run prunes.
 
 Each feed entry is handled once (state in ~/.local/state/needledrop-to-qobuz);
-albums not found on Qobuz are listed in misses.tsv there. `qobuz append`
+albums not found on Qobuz are listed in misses.tsv there. `qobuz playlist append`
 skips tracks the playlist already holds, so re-running is harmless.
 
 Usage:
@@ -115,7 +115,7 @@ def first_track(album_id: str) -> dict | None:
 def own_playlist_id(name: str) -> int | None:
     """The id of the user's own playlist with this name, if any."""
     me = json.loads(qobuz("--json", "whoami"))["id"]
-    for line in qobuz("--json", "playlists").splitlines():
+    for line in qobuz("--json", "playlist").splitlines():
         p = json.loads(line)
         if p.get("name") == name and p.get("owner_id") == me:
             return p["id"]
@@ -128,7 +128,7 @@ def prune(playlist: str, keep_days: float, apply: bool) -> None:
     if pid is None:
         return
     cutoff = time.time() - keep_days * 86400
-    out = qobuz("--json", "playlist", str(pid))
+    out = qobuz("--json", "playlist", "show", str(pid))
     old = [
         t
         for t in (json.loads(line) for line in out.splitlines() if line.strip())
@@ -138,7 +138,7 @@ def prune(playlist: str, keep_days: float, apply: bool) -> None:
         return
     ids = "".join(f"{i}\n" for i in dict.fromkeys(t["id"] for t in old))
     if apply:
-        result = qobuz("remove", playlist, "-", stdin=ids).strip()
+        result = qobuz("playlist", "remove", playlist, "-", stdin=ids).strip()
         print(f"removed {len(old)} track(s) older than {keep_days:g} days → {result}")
     else:
         print(f"would remove {len(old)} track(s) older than {keep_days:g} days:")
@@ -235,7 +235,7 @@ def handle(title: str, playlist: str, apply: bool) -> bool | None:
         f"(from {found['title']}; track {track['id']})"
     )
     if apply:
-        result = qobuz("append", playlist, str(track["id"])).strip()
+        result = qobuz("playlist", "append", playlist, str(track["id"])).strip()
         print(f"added {label} → {result}")
     else:
         print(f"would add {label} to {playlist!r}")
@@ -272,7 +272,7 @@ def main() -> int:
         try:
             prune(playlist, keep_days, not args.dry_run)
         except RuntimeError as e:
-            # Adding matters more; an old qobuz-cli without `remove` lands here.
+            # Adding matters more than pruning.
             print(f"needledrop-to-qobuz: pruning failed: {e}", file=sys.stderr)
         return 0
     except QobuzAuth as e:
