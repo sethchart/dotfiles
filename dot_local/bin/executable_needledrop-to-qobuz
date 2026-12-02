@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Add a track from each album The Needle Drop reviews to a Qobuz playlist.
+"""Add The Needle Drop's album reviews and track roundups to Qobuz playlists.
+
+Album reviews:
 
 Reads the channel's YouTube feed from Miniflux, picks out album, EP and
 mixtape reviews by their title ("Artist - Album ALBUM REVIEW"), finds each
@@ -11,14 +13,21 @@ Tracks leave the playlist a week after they were added (Qobuz records when
 each entry was added; `qobuz --json playlist show` reports it as added_at), so
 the playlist holds the last week of reviews. Every run prunes.
 
-Each feed entry is handled once (state in ~/.local/state/needledrop-to-qobuz);
-albums not found on Qobuz are listed in misses.tsv there. `qobuz playlist append`
+Weekly Track Roundups: the tracks listed in the newest roundup's video
+description (best, meh and worst, in that order) replace whatever the
+roundup playlist held, so it always holds the latest week's roundup.
+
+Each feed entry is handled once (state in ~/.local/state/needledrop-to-qobuz:
+seen.json for reviews, roundup.json for the last roundup); albums and tracks
+not found on Qobuz are listed in misses.tsv there. `qobuz playlist append`
 skips tracks the playlist already holds, so re-running is harmless.
 
 Usage:
-  needledrop-to-qobuz               process new reviews, then prune
+  needledrop-to-qobuz               process new reviews, prune, then load
+                                    a new roundup if there is one
   needledrop-to-qobuz --dry-run     show what would be added and removed;
-                                    change nothing
+                                    change nothing (shows the newest
+                                    roundup even if already loaded)
   needledrop-to-qobuz --title T     test one video title (implies --dry-run
                                     unless --apply is given)
 
@@ -29,9 +38,11 @@ Environment (all optional):
                         matches "needle drop"
   NEEDLEDROP_PLAYLIST   default "Needle Drop Album Reviews"
   NEEDLEDROP_KEEP_DAYS  days a track stays on the playlist; default 7
+  NEEDLEDROP_ROUNDUP_PLAYLIST  default "Needle Drop Weekly Track Roundup"
 """
 
 import argparse
+import html
 import json
 import os
 import re
@@ -46,6 +57,11 @@ REVIEW = re.compile(
     r"^\s*(?P<artist>.+?)\s+[-–—]\s+(?P<album>.+?)\s+(?:ALBUM|EP|MIXTAPE)\s+REVIEW\b"
 )
 FEED_TITLE = re.compile(r"needle\s*drop", re.IGNORECASE)
+ROUNDUP = re.compile(r"weekly\s+track\s+round-?up", re.IGNORECASE)
+# A roundup line: "Artist - Title", followed by its YouTube link.
+ROUNDUP_TRACK = re.compile(r"^(?P<artist>.+?)\s+[-–—]\s+(?P<title>.+?)\s*$")
+YOUTUBE = re.compile(r"^https?://(?:www\.)?(?:youtube\.com/watch|youtu\.be/)")
+FEATURING = re.compile(r"\s*[\(\[]?\b(?:ft|feat|featuring)\b\.?\s.*$", re.IGNORECASE)
 # Qobuz edition suffixes that still count as the reviewed album.
 EDITION = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
 
@@ -146,6 +162,89 @@ def prune(playlist: str, keep_days: float, apply: bool) -> None:
             print(f"  {t.get('artist')} — {t.get('title')} ({t['id']})")
 
 
+# ---- Weekly Track Roundups -------------------------------------------------
+
+
+def roundup_tracks(content: str) -> list[tuple[str, str]]:
+    """(artist, title) for each track a roundup's description lists: a line
+    "Artist - Title" directly followed by a YouTube link, up to the
+    "=====" footer."""
+    text = html.unescape(re.sub(r"<br\s*/?>", "\n", content))
+    lines = [line.strip() for line in re.sub(r"<[^>]+>", "", text).splitlines()]
+    out = []
+    for line, after in zip(lines, lines[1:]):
+        if line.startswith("==="):
+            break
+        if YOUTUBE.match(after) and (m := ROUNDUP_TRACK.match(line)):
+            out.append((m["artist"], m["title"]))
+    return out
+
+
+def title_forms(title: str) -> set[str]:
+    """Normalised forms of a title that count as the same song: as is,
+    without a featured artist, and without a trailing (edition)."""
+    plain = FEATURING.sub("", title)
+    return {norm(title), norm(plain), norm(EDITION.sub("", plain))} - {""}
+
+
+def find_track(artist: str, title: str) -> dict | None:
+    """The best Qobuz track for a roundup entry, or None."""
+    want_artist = norm(artist)
+    pieces = [norm(a) for a in re.split(r"\s*(?:&|,|\bx\b|\band\b)\s*", artist)]
+    want_title = title_forms(title)
+
+    def matches(t: dict) -> bool:
+        got_artist = norm(t.get("artist") or "")
+        artist_ok = bool(got_artist) and (
+            got_artist in want_artist or any(p and p in got_artist for p in pieces)
+        )
+        title_ok = bool(want_title & title_forms(t.get("title") or ""))
+        return artist_ok and title_ok and t.get("streamable") is not False
+
+    bare = FEATURING.sub("", title)
+    for query in (f"{artist} {bare}", bare):
+        out = qobuz("--json", "search", "-t", "track", "-n", "15", query)
+        found = [json.loads(line) for line in out.splitlines() if line.strip()]
+        hits = [t for t in found if matches(t)]
+        if hits:
+            # Prefer an exact title (not a remix or live take) in search order.
+            exact = [t for t in hits if norm(t.get("title") or "") in want_title]
+            return (exact or hits)[0]
+    return None
+
+
+def load_roundup(entry: dict, playlist: str, apply: bool) -> None:
+    """Replaces the roundup playlist with this roundup's tracks."""
+    tracks = roundup_tracks(entry.get("content") or "")
+    print(f"roundup: {entry['title']} ({len(tracks)} tracks listed)")
+    ids = []
+    for artist, title in tracks:
+        t = find_track(artist, title)
+        if t is None:
+            print(f"  not on Qobuz: {artist} — {title}")
+            if apply:
+                record_miss(f"[roundup] {artist} - {title}", entry.get("url", ""))
+            continue
+        print(f"  {artist} — {title} → {t['artist']} — {t['title']} ({t['id']})")
+        if t["id"] not in ids:
+            ids.append(t["id"])
+    if not ids:
+        print("  nothing found on Qobuz; playlist left as it was")
+        return
+    pid = own_playlist_id(playlist)
+    old = []
+    if pid is not None:
+        out = qobuz("--json", "playlist", "show", str(pid))
+        old = [json.loads(line)["id"] for line in out.splitlines() if line.strip()]
+    if not apply:
+        print(f"would replace {len(old)} track(s) in {playlist!r} with {len(ids)}")
+        return
+    if old:
+        qobuz("playlist", "remove", playlist, "-", stdin="".join(f"{i}\n" for i in old))
+    result = qobuz("playlist", "append", playlist, "-", stdin="".join(f"{i}\n" for i in ids))
+    print(f"replaced {len(old)} track(s) with {len(ids)} → {result.strip()}")
+
+
 # ---- Miniflux --------------------------------------------------------------
 
 
@@ -206,6 +305,20 @@ def save_seen(seen: set[int]) -> None:
     tmp.replace(STATE_DIR / "seen.json")
 
 
+def load_last_roundup() -> int | None:
+    try:
+        return json.loads((STATE_DIR / "roundup.json").read_text())["entry_id"]
+    except FileNotFoundError:
+        return None
+
+
+def save_last_roundup(entry_id: int) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_DIR / "roundup.json.tmp"
+    tmp.write_text(json.dumps({"entry_id": entry_id}))
+    tmp.replace(STATE_DIR / "roundup.json")
+
+
 def record_miss(title: str, url: str) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with open(STATE_DIR / "misses.tsv", "a") as f:
@@ -250,6 +363,9 @@ def main() -> int:
     args = ap.parse_args()
     playlist = os.environ.get("NEEDLEDROP_PLAYLIST", "Needle Drop Album Reviews")
     keep_days = float(os.environ.get("NEEDLEDROP_KEEP_DAYS", "7"))
+    roundup_playlist = os.environ.get(
+        "NEEDLEDROP_ROUNDUP_PLAYLIST", "Needle Drop Weekly Track Roundup"
+    )
 
     try:
         if args.title:
@@ -259,7 +375,8 @@ def main() -> int:
 
         mf = Miniflux()
         seen = load_seen()
-        for e in mf.entries(mf.feed_id()):
+        entries = mf.entries(mf.feed_id())
+        for e in entries:
             if e["id"] in seen:
                 continue
             result = handle(e["title"], playlist, not args.dry_run)
@@ -274,6 +391,14 @@ def main() -> int:
         except RuntimeError as e:
             # Adding matters more than pruning.
             print(f"needledrop-to-qobuz: pruning failed: {e}", file=sys.stderr)
+
+        # Entries come oldest first, so the last roundup is the newest.
+        roundups = [e for e in entries if ROUNDUP.search(e["title"])]
+        if roundups and (args.dry_run or roundups[-1]["id"] != load_last_roundup()):
+            latest = roundups[-1]
+            load_roundup(latest, roundup_playlist, not args.dry_run)
+            if not args.dry_run:
+                save_last_roundup(latest["id"])
         return 0
     except QobuzAuth as e:
         print(f"needledrop-to-qobuz: {e}", file=sys.stderr)
