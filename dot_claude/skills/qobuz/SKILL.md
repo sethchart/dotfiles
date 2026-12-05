@@ -32,12 +32,12 @@ The user's own Rust client, installed at `~/.cargo/bin/qobuz` (source: `~/worksp
 
 ## Changing the account (only these commands do this)
 
-Playlist edits are all under `qobuz playlist`, and each one finds the user's **own** playlist by its **exact name** (never a followed one) and prints `playlist_id  name  owner  count`. Only `append` creates a playlist; the others exit 1 if there's no playlist with that name.
+Playlist edits are all under `qobuz playlist`, and each prints `playlist_id  name  owner  count`. `append`, `remove` and `rename` find the user's **own** playlist by its **exact name** (never a followed one); `delete` takes its **id**. Only `append` creates a playlist; the others exit 1 if there's no such playlist.
 
 - `qobuz playlist append "<name>" <track_id>...|-`: adds the tracks, **creating the playlist if it doesn't exist**, and skips tracks it already holds, so it's safe to re-run. Track order follows the argument order.
 - `qobuz playlist remove "<name>" <track_id>...|-`: removes every entry of those tracks and ignores tracks that aren't there. To drop tracks added before some date, filter `qobuz --json playlist show <id>` on `added_at`.
 - `qobuz playlist rename "<old>" "<new>"`: refuses (exit 1) a name another of the user's playlists already has.
-- `qobuz playlist delete "<name>" --yes`: **permanent**, as Qobuz can't restore it. Without `--yes` it exits 2 and changes nothing. Only run it when the user has asked to delete that playlist.
+- `qobuz playlist delete <playlist_id>|- --yes`: **permanent**, as Qobuz can't restore it. Get the id from `qobuz playlist`. Without `--yes` it exits 2 and changes nothing; it exits 1 if the playlist isn't the user's own or is the scratch queue. Only run it when the user has asked to delete that playlist.
 - Nothing can reorder tracks; if a change needs that, tell the user to do it in the app.
 - `qobuz queue <track_id>...`: **replaces** the private "qobuz-cli queue" playlist.
 - `qobuz favorites add|remove [-t album|track|artist] <id>...|-`: adds or removes favorites. The type defaults to album and goes **after** `add`/`remove`. It's idempotent and prints nothing, so confirm with `qobuz favorites -t <kind>`. Track and artist IDs are numbers; album IDs are alphanumeric.
