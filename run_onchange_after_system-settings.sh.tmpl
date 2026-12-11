@@ -76,6 +76,12 @@ sudo usermod -aG keyd "$USER"
 grep -q "^$USER:" /etc/subuid || sudo usermod --add-subuids 100000-165535 "$USER"
 grep -q "^$USER:" /etc/subgid || sudo usermod --add-subgids 100000-165535 "$USER"
 sudo loginctl enable-linger "$USER"
+
+# Wi-Fi (Realtek RTL8852CE, rtw89): the card's firmware fails to wake from its
+# power-save states ("failed to ack for leaving ps mode", repeated SER resets),
+# far worse since linux-firmware 20261124. Keep the card and its PCIe link out
+# of power save; takes effect at the next reboot (or module reload).
+printf 'options rtw89_core disable_ps_mode=y\noptions rtw89_pci disable_aspm_l1=y disable_aspm_l1ss=y\n' | sudo tee /etc/modprobe.d/rtw89.conf >/dev/null
 {{- end }}
 {{- if eq .chezmoi.hostname "laptop" }}
 
