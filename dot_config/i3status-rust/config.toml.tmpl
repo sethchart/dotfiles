@@ -35,13 +35,13 @@ format = " $icon wired "
 inactive_format = ""
 missing_format = ""
 
-# Only shown while connected (~/.local/bin/vpn)
+# VPN (~/.local/bin/vpn): the connection's name, or a red warning without one
 [[block]]
 block = "net"
 device = "^proton-"
 format = " $icon $device "
-inactive_format = ""
-missing_format = ""
+inactive_format = " <span color='#e05561'>^icon_net_vpn unprotected</span> "
+missing_format = " <span color='#e05561'>^icon_net_vpn unprotected</span> "
 
 [[block]]
 block = "sound"

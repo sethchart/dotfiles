@@ -92,9 +92,11 @@ input type:touchpad {
     # Clipboard history: pick a past copy and put it back on the clipboard
     bindsym $mod+c exec cliphist list | fuzzel --dmenu --no-icons --prompt 'clip > ' | cliphist decode | wl-copy
 
-    # Wi-Fi and Bluetooth menus in a floating terminal
+    # Wi-Fi, Bluetooth and VPN menus in a floating terminal
     bindsym $mod+Shift+w exec foot --app-id floating-tui impala
     bindsym $mod+Shift+b exec foot --app-id floating-tui bluetui
+    # (n for network: keyd turns Super+C/V/X/A/Z into Ctrl, so v never gets here)
+    bindsym $mod+Shift+n exec foot --app-id floating-tui ~/.local/bin/vpn menu
     for_window [app_id="floating-tui"] floating enable, resize set 900 600
 
     # Drag floating windows by holding down $mod and left mouse button.

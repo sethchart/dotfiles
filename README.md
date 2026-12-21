@@ -95,6 +95,7 @@ Downloads › WireGuard configuration, choose Linux and a server, download, then
     vpn status     # connection and public IP
     vpn down
     vpn list
+    vpn menu       # pick from a list; Super+Shift+N opens it in sway
 
 `vpn import` adds routing rules that keep the tailnet working (and Tailscale's
 own connections direct) while the VPN is up; the local network stays

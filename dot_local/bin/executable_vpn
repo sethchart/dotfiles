@@ -9,6 +9,7 @@ usage: vpn import <file.conf> <name>   install a WireGuard config from Proton
        vpn down                        disconnect
        vpn status                      connection and public IP
        vpn list                        installed configs
+       vpn menu                        pick a connection (sway: Super+Shift+N)
 U
   exit 2
 }
@@ -56,6 +57,35 @@ convert() {
   ' "$1"
 }
 
+# Interactive picker, the VPN's counterpart to impala. Each action runs as its
+# own process so a failure is shown here instead of closing the window.
+menu() {
+  local names iface name choice
+  sudo -v || exit 1
+  while true; do
+    mapfile -t names < <(list)
+    iface=$(active)
+    if [[ ${#names[@]} -eq 0 ]]; then
+      read -rsn1 -p "No configs yet; see: vpn import. Press any key to close." || true
+      return 0
+    fi
+    choice=$(
+      {
+        for name in "${names[@]}"; do
+          if [[ proton-$name == "$iface" ]]; then echo "● $name"; else echo "  $name"; fi
+        done
+        [[ -z $iface ]] || echo "  disconnect"
+      } | fzf --layout=reverse --no-sort --prompt 'vpn > ' \
+        --header "${iface:-unprotected}  (enter: select, esc: close)"
+    ) || return 0
+    choice=${choice:2}
+    clear
+    # "disconnect" can't be a config: names are at most 8 characters
+    if [[ $choice == disconnect ]]; then set -- down; else set -- up "$choice"; fi
+    "$0" "$@" || read -rsn1 -p "Failed. Press any key to go back." || true
+  done
+}
+
 case ${1:-} in
   import)
     [[ $# -eq 3 ]] || usage
@@ -93,5 +123,6 @@ case ${1:-} in
     echo "public IP: $(curl -fsS --max-time 10 https://ipinfo.io/ip || echo unknown)"
     ;;
   list) list ;;
+  menu) menu ;;
   *) usage ;;
 esac
