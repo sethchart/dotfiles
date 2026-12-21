@@ -20,9 +20,28 @@ separator_fg = "#2f334d"
 [icons]
 icons = "material-nf"
 
+# Wi-Fi, wired and VPN each get their own block, pinned to a device: left to
+# pick one itself, the net block follows the default route, i.e. the VPN.
 [[block]]
 block = "net"
-format = " $icon {$ssid|wired} "
+device = "^wl"
+format = " $icon $ssid "
+
+# Only shown with a cable plugged in
+[[block]]
+block = "net"
+device = "^en"
+format = " $icon wired "
+inactive_format = ""
+missing_format = ""
+
+# Only shown while connected (~/.local/bin/vpn)
+[[block]]
+block = "net"
+device = "^proton-"
+format = " $icon $device "
+inactive_format = ""
+missing_format = ""
 
 [[block]]
 block = "sound"
