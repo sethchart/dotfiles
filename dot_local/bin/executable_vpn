@@ -1,0 +1,97 @@
+#!/bin/bash
+# Proton VPN over WireGuard (wg-quick). See "Proton VPN" in the dotfiles README.
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'U'
+usage: vpn import <file.conf> <name>   install a WireGuard config from Proton
+       vpn up [name]                   connect (name optional if there's only one)
+       vpn down                        disconnect
+       vpn status                      connection and public IP
+       vpn list                        installed configs
+U
+  exit 2
+}
+
+die() { echo "vpn: $*" >&2; exit 1; }
+
+dir=/etc/wireguard
+
+list() { sudo find "$dir" -name 'proton-*.conf' -printf '%f\n' | sed 's/^proton-//; s/\.conf$//' | sort; }
+
+active() {
+  local path
+  for path in /sys/class/net/proton-*; do
+    [[ -e $path ]] && echo "${path##*/}"
+  done
+  return 0
+}
+
+down() {
+  local iface
+  for iface in $(active); do sudo wg-quick down "$iface"; done
+}
+
+# Proton's config plus our routing. wg-quick puts its catch-all rules ahead of
+# Tailscale's, so without the PostUp rules tailnet addresses would go to Proton.
+# They must be PostUp: wg-quick's rules land before whatever already exists.
+#   100: tailnet addresses use Tailscale's routing table (52)
+#   101: tailscaled's own packets (its fwmark) skip the VPN, staying direct
+# IPv6 always goes into the tunnel too, so it can't leak around it.
+convert() {
+  awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*(Pre|Post)(Up|Down)[[:space:]]*=/ { next }
+    /^[[:space:]]*AllowedIPs[[:space:]]*=/ { print "AllowedIPs = 0.0.0.0/0, ::/0"; next }
+    { print }
+    /^[[:space:]]*\[Interface\]/ {
+      n = split("-4 100 to 100.64.0.0/10 lookup 52;-6 100 to fd7a:115c:a1e0::/48 lookup 52;" \
+                "-4 101 fwmark 0x80000/0xff0000 lookup main;-6 101 fwmark 0x80000/0xff0000 lookup main", r, ";")
+      for (i = 1; i <= n; i++) {
+        fam = substr(r[i], 1, 2); rule = substr(r[i], 4)
+        print "PostUp = ip " fam " rule add priority " rule
+        print "PostDown = ip " fam " rule del priority " rule
+      }
+    }
+  ' "$1"
+}
+
+case ${1:-} in
+  import)
+    [[ $# -eq 3 ]] || usage
+    [[ -r $2 ]] || die "can't read $2"
+    # Interface names are limited to 15 characters, "proton-" included
+    [[ $3 =~ ^[a-z0-9-]{1,8}$ ]] || die "name: 1-8 of a-z, 0-9 and -"
+    grep -q '^[[:space:]]*PrivateKey' "$2" && grep -q '^[[:space:]]*\[Peer\]' "$2" ||
+      die "$2 doesn't look like a WireGuard config"
+    convert "$2" | sudo install -m 600 /dev/stdin "$dir/proton-$3.conf"
+    echo "Installed as '$3'. Connect with: vpn up $3"
+    echo "Now delete $2: it holds the private key."
+    ;;
+  up)
+    [[ $# -le 2 ]] || usage
+    name=${2:-}
+    if [[ -z $name ]]; then
+      mapfile -t names < <(list)
+      case ${#names[@]} in
+        0) die "no configs yet; see: vpn import" ;;
+        1) name=${names[0]} ;;
+        *) die "which one? ${names[*]}" ;;
+      esac
+    fi
+    sudo test -f "$dir/proton-$name.conf" || die "no config named '$name'"
+    down
+    sudo wg-quick up "proton-$name"
+    ;;
+  down)
+    [[ -n $(active) ]] || die "not connected"
+    down
+    ;;
+  status)
+    iface=$(active)
+    if [[ -n $iface ]]; then sudo wg show "$iface"; else echo "not connected"; fi
+    echo "public IP: $(curl -fsS --max-time 10 https://ipinfo.io/ip || echo unknown)"
+    ;;
+  list) list ;;
+  *) usage ;;
+esac

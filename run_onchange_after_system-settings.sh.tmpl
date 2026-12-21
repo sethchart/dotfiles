@@ -57,6 +57,14 @@ sudo systemctl enable --now fstrim.timer paccache.timer
 # `sudo tailscale up`.
 sudo systemctl enable --now tailscaled.service
 
+# Proton VPN (~/.local/bin/vpn, WireGuard): configs hold private keys, so root only.
+# networkd by default deletes routes and rules it didn't create whenever it
+# restarts (e.g. a systemd upgrade), which would silently send traffic around
+# the VPN. Read at networkd's next start, which is when it matters.
+sudo install -d -m 700 /etc/wireguard
+sudo mkdir -p /etc/systemd/networkd.conf.d
+printf '[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\n' | sudo tee /etc/systemd/networkd.conf.d/10-keep-vpn-routes.conf >/dev/null
+
 # Power profiles (powerprofilesctl set power-saver|balanced|performance)
 sudo systemctl enable --now power-profiles-daemon.service
 

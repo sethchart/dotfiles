@@ -80,6 +80,27 @@ album The Needle Drop reviews to the Qobuz playlist "Needle Drop", so the
 music can be heard before the review. State and misses:
 `~/.local/state/needledrop-to-qobuz/`. Try it with `--dry-run`.
 
+## Proton VPN
+
+Plain WireGuard through `wg-quick`, off until asked for. Proton's own apps
+depend on NetworkManager, which this setup removes because it fights iwd.
+
+Once per machine (each needs its own config): at account.protonvpn.com ›
+Downloads › WireGuard configuration, choose Linux and a server, download, then
+
+    vpn import ~/Downloads/<file>.conf us   # any short name; one per server
+    rm ~/Downloads/<file>.conf              # it holds the private key
+
+    vpn up us      # connect, replacing any other connection
+    vpn status     # connection and public IP
+    vpn down
+    vpn list
+
+`vpn import` adds routing rules that keep the tailnet working (and Tailscale's
+own connections direct) while the VPN is up; the local network stays
+reachable too. There is no kill switch, and the VPN doesn't reconnect after a
+reboot.
+
 ## Credentials
 
 Secrets never go in this repo. One credential per client, so any one can be
@@ -93,6 +114,7 @@ revoked alone:
 | PostgreSQL password | `~/.config/miniflux/db.env` and `DATABASE_URL` in `miniflux.env` | Miniflux → its database (inside the pod only) | generated once; never typed |
 | Qobuz token | `~/.local/state/qobuz-cli/credentials.toml` | `qobuz`, needledrop-to-qobuz | `qobuz login` |
 | Qobuz web-player session | qobuz-cli's Firefox profile (`~/.local/state/qobuz-cli/firefox-profile`) | `qobuz play` | `qobuz player login` |
+| Proton VPN WireGuard keys | `/etc/wireguard/proton-*.conf` (root only), one per machine and server | `vpn` | account.protonvpn.com › Downloads; then `vpn import` again |
 | Tailscale | the sign-in account; device keys in tailscaled | every device | admin console › Machines |
 | SSH keys | one per device, on that device | see "SSH between machines" | remove from `private_dot_ssh/authorized_keys` |
 

@@ -78,6 +78,10 @@ packages:
     # feeds: newsboat is the terminal front end to Miniflux; tailscale reaches it
     - newsboat
     - tailscale
+    # Proton VPN: plain WireGuard, driven by ~/.local/bin/vpn (Proton's own apps need
+    # NetworkManager); systemd-resolvconf lets wg-quick set DNS through resolved
+    - wireguard-tools
+    - systemd-resolvconf
     # python: projects and versions (uv), lint/format (ruff), types (pyright)
     - uv
     - ruff
