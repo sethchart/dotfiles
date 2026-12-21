@@ -69,6 +69,9 @@ input type:touchpad {
 {{ end }}
 ### Key bindings
 #
+# keyd turns Super+C/V/X/A/Z (with or without Shift) into Ctrl shortcuts before
+# sway sees them, so $mod with those letters can never work here.
+#
 # Basics:
 #
     # Start a terminal
@@ -90,12 +93,13 @@ input type:touchpad {
     bindsym $mod+Shift+slash exec ~/.config/sway/scripts/keybindings.sh
 
     # Clipboard history: pick a past copy and put it back on the clipboard
-    bindsym $mod+c exec cliphist list | fuzzel --dmenu --no-icons --prompt 'clip > ' | cliphist decode | wl-copy
+    # (y for yank)
+    bindsym $mod+y exec cliphist list | fuzzel --dmenu --no-icons --prompt 'clip > ' | cliphist decode | wl-copy
 
     # Wi-Fi, Bluetooth and VPN menus in a floating terminal
     bindsym $mod+Shift+w exec foot --app-id floating-tui impala
     bindsym $mod+Shift+b exec foot --app-id floating-tui bluetui
-    # (n for network: keyd turns Super+C/V/X/A/Z into Ctrl, so v never gets here)
+    # (n for network)
     bindsym $mod+Shift+n exec foot --app-id floating-tui ~/.local/bin/vpn menu
     for_window [app_id="floating-tui"] floating enable, resize set 900 600
 
@@ -107,7 +111,7 @@ input type:touchpad {
     floating_modifier $mod normal
 
     # Reload the configuration file
-    bindsym $mod+Shift+c reload
+    bindsym $mod+Shift+r reload
 
     # Exit sway (logs you out of your Wayland session)
     bindsym $mod+Shift+e exec swaynag -t warning -m 'You pressed the exit shortcut. Do you really want to exit sway? This will end your Wayland session.' -B 'Yes, exit sway' 'swaymsg exit'
@@ -166,10 +170,10 @@ input type:touchpad {
 # Layout stuff:
 #
     # You can "split" the current object of your focus with
-    # $mod+b or $mod+v, for horizontal and vertical splits
+    # $mod+b or $mod+t (top/bottom), for horizontal and vertical splits
     # respectively.
     bindsym $mod+b splith
-    bindsym $mod+v splitv
+    bindsym $mod+t splitv
 
     # Switch the current container between different layout styles
     bindsym $mod+s layout stacking
@@ -185,8 +189,8 @@ input type:touchpad {
     # Swap focus between the tiling area and the floating area
     bindsym $mod+space focus mode_toggle
 
-    # Move focus to the parent container
-    bindsym $mod+a focus parent
+    # Move focus up to the parent container
+    bindsym $mod+u focus parent
 #
 # Scratchpad:
 #
@@ -255,7 +259,7 @@ bindsym $mod+r mode "resize"
     exec mako
     # Volume/brightness bar, fed through a named pipe by osd.sh
     exec rm -f $XDG_RUNTIME_DIR/wob.sock && mkfifo $XDG_RUNTIME_DIR/wob.sock && tail -f $XDG_RUNTIME_DIR/wob.sock | wob
-    # Remember everything copied, for $mod+c
+    # Remember everything copied, for $mod+y
     exec wl-paste --watch cliphist store
     # Warmer screen colours from sunset to sunrise
     exec wlsunset -S 07:00 -s 19:30
