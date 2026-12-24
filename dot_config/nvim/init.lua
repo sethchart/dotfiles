@@ -59,7 +59,15 @@ vim.lsp.config('ruff', {
   filetypes = { 'python' },
   root_markers = { 'pyproject.toml', 'ruff.toml', '.ruff.toml', '.git' },
 })
-vim.lsp.enable({ 'pyright', 'ruff' })
+-- Rust language server (installed via `rustup component add rust-analyzer`).
+-- Runs clippy on save for extra lints.
+vim.lsp.config('rust_analyzer', {
+  cmd = { 'rust-analyzer' },
+  filetypes = { 'rust' },
+  root_markers = { 'Cargo.toml', 'rust-project.json', '.git' },
+  settings = { ['rust-analyzer'] = { check = { command = 'clippy' } } },
+})
+vim.lsp.enable({ 'pyright', 'ruff', 'rust_analyzer' })
 
--- Format the buffer with the language server (ruff for Python)
+-- Format the buffer with the language server (ruff for Python, rustfmt for Rust)
 vim.keymap.set('n', '<leader>f', vim.lsp.buf.format)
