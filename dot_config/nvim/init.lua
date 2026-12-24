@@ -9,15 +9,13 @@ vim.opt.grepprg = 'rg --vimgrep --smart-case --follow'
 -- Line numbers and spell check
 vim.opt.number = true
 vim.opt.spell = true
-vim.api.nvim_set_hl(0, 'SpellBad', { underline = true, bold = true, fg = 'red', ctermfg = 'red' })
 
 -- Indent with 2 spaces
 vim.opt.expandtab = true
 vim.opt.shiftwidth = 2
 vim.opt.softtabstop = 2
 
--- Flag trailing whitespace
-vim.api.nvim_set_hl(0, 'BadWhitespace', { bg = 'darkred', ctermbg = 'red' })
+-- Flag trailing whitespace (coloured in the Theme section)
 vim.api.nvim_create_autocmd({ 'BufRead', 'BufNewFile' }, {
   command = [[match BadWhitespace /\s\+$/]],
 })
@@ -57,6 +55,7 @@ vim.api.nvim_create_autocmd('PackChanged', {
 
 local gh = function(repo) return 'https://github.com/' .. repo end
 vim.pack.add({
+  gh('folke/tokyonight.nvim'),
   gh('nvim-mini/mini.nvim'),
   gh('folke/which-key.nvim'),
   gh('ibhagwan/fzf-lua'),
@@ -72,6 +71,27 @@ vim.pack.add({
   { src = gh('nvim-neo-tree/neo-tree.nvim'), version = vim.version.range('3') },
   gh('NeogitOrg/neogit'),
 })
+
+-- Theme: Tokyo Night, shifted to the navy and orange used by foot, sway and tmux
+require('tokyonight').setup({
+  style = 'night',
+  on_colors = function(c)
+    c.bg = '#1e2030'
+    -- File tree, popups and floats: a shade darker, still navy
+    c.bg_dark, c.bg_float, c.bg_sidebar, c.bg_popup = '#191b29', '#191b29', '#191b29', '#191b29'
+    c.comment = '#636da6'
+  end,
+  on_highlights = function(hl, c)
+    local accent, red = '#e8955a', '#e05561'
+    hl.CursorLineNr = { fg = accent, bold = true }
+    hl.WinSeparator = { fg = '#3b4261' }
+    hl.StatusLine = { fg = c.fg, bg = '#2f334d' }
+    hl.StatusLineNC = { fg = '#a9b1d6', bg = c.bg }
+    hl.SpellBad = { fg = red, underline = true, bold = true }
+    hl.BadWhitespace = { bg = red }
+  end,
+})
+vim.cmd.colorscheme('tokyonight')
 
 -- mini.nvim: the whole suite is installed, these are the modules in use. Left
 -- off because something else does the job: pick (fzf-lua), files (neo-tree),
