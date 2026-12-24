@@ -55,7 +55,7 @@ Currently only `~/.config/sway/config` has any (the touchpad settings).
   opencode comes from the package list
 - Claude Code skills in `~/.claude/skills` (add new ones with `chezmoi add`); `synced/`
   is ignored because Claude Code syncs those from the claude.ai account itself
-- `run_once_after_install-rust.sh` installs Rust (stable, via rustup) into `~/.cargo`
+- `run_once_after_install-rust.sh` installs Rust (stable, via rustup) into `~/.cargo`, plus rust-src, rust-analyzer, rust-docs and rustlings
 - Feeds: Miniflux on the workstation, newsboat everywhere, and the Needle Drop
   → Qobuz automation (see below)
 
