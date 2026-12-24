@@ -86,6 +86,13 @@ packages:
     - uv
     - ruff
     - pyright
+    # neovim: compiles treesitter parsers; language servers for lua and bash
+    # (bash-language-server uses shellcheck to lint and shfmt to format)
+    - tree-sitter-cli
+    - lua-language-server
+    - bash-language-server
+    - shellcheck
+    - shfmt
     # apps
     - firefox
     - signal-desktop
